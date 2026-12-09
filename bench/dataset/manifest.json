@@ -1,0 +1,20 @@
+{
+  "seed": 20261209,
+  "corpus_docs": 28,
+  "distractor_docs": 10,
+  "golden_questions": 50,
+  "distractor_targeted_questions": 22,
+  "questions_by_category": {
+    "exact_identifier": 14,
+    "conceptual_paraphrase": 14,
+    "runbook_procedure": 12,
+    "multi_detail_synthesis": 10
+  },
+  "total_active_words": 12909,
+  "total_distractor_words": 1718,
+  "sha256": {
+    "corpus.jsonl": "1dd19873b29f01a5b059a1ce1d20f3b92990c0e8715ad7aa27bf9621393366b9",
+    "distractors.jsonl": "adbe0cd673966876a22df7ae15ab2bc398d88b0a2a6b03a32b367ccf06141d8d",
+    "golden_qa.jsonl": "54e5104fb51076ccb2ccbe5987ac1ea7c42672a3f14c6991daad23a50ead51b7"
+  }
+}

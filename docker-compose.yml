@@ -1,0 +1,17 @@
+services:
+  rag-api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - HF_TOKEN=${HF_TOKEN:-}
+      - RAG_LLM_PROVIDER=${RAG_LLM_PROVIDER:-hf}
+      - RAG_GEN_MODEL=${RAG_GEN_MODEL:-meta-llama/Llama-3.1-8B-Instruct}
+      - RAG_EVAL_MODEL=${RAG_EVAL_MODEL:-Qwen/Qwen2.5-72B-Instruct}
+      - RAG_DB_PATH=/data/rag_evals.sqlite3
+      - RAG_PRELOAD_CORPUS=1
+    volumes:
+      - rag-data:/data
+
+volumes:
+  rag-data:

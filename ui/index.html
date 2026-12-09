@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RAG With Real Evals — Benchmark &amp; Trace Inspector</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <header class="site-header">
+      <div>
+        <h1 class="site-title">RAG With Real Evals</h1>
+        <p class="site-subtitle">
+          Controlled retrieval ablations across 3 chunking strategies and 4 pipelines (BM25, dense vectors, RRF hybrid, cross-encoder reranking), stale-corpus pollution fault injection, and live Ragas faithfulness evaluation.
+        </p>
+      </div>
+      <div class="header-controls">
+        <a class="btn" href="#architecture">Architecture</a>
+        <a class="btn" href="#trace-inspector">Trace Inspector</a>
+        <button id="theme-toggle" class="btn" type="button">Dark theme</button>
+      </div>
+    </header>
+
+    <div id="error-box" class="error-banner" hidden></div>
+    <div id="provenance-bar" class="provenance-bar">Loading benchmark results...</div>
+    <section id="kpi-grid" class="kpi-grid"></section>
+
+    <section class="section" id="retrieval-matrix">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">1. Chunking &amp; Retrieval Ablation Matrix (Clean Corpus, n=50)</h2>
+          <p class="section-desc">
+            Real 384-d ONNX embeddings (BAAI/bge-small-en-v1.5), Okapi BM25, RRF (k=60), and ONNX cross-encoder (Xenova/ms-marco-MiniLM-L-6-v2).
+          </p>
+        </div>
+        <div class="pill-group" id="chunker-filters">
+          <button class="btn active" data-chunker="all" type="button">All chunkers</button>
+          <button class="btn" data-chunker="fixed-256" type="button">fixed-256</button>
+          <button class="btn" data-chunker="recursive-512" type="button">recursive-512</button>
+          <button class="btn" data-chunker="section-aware-semantic" type="button">section-aware-semantic</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Chunker</th>
+              <th>Pipeline</th>
+              <th class="num">Chunks</th>
+              <th class="num">Recall@1</th>
+              <th class="num">Recall@3</th>
+              <th class="num">Recall@5</th>
+              <th class="num">Sec R@1</th>
+              <th class="num">MRR@5</th>
+              <th class="num">NDCG@5</th>
+              <th class="num">p50 ms</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="pollution-experiment">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">2. Injected Failure: Stale / Deprecated Corpus Pollution (+10 Contradictory Docs)</h2>
+          <p class="section-desc">
+            Injects 10 near-duplicate deprecated RFCs/runbooks with outdated ports, flags, and thresholds targeting 22 of the 50 golden questions.
+          </p>
+        </div>
+        <div class="pill-group" id="pollution-toggle">
+          <button class="btn active" data-scope="all_50_questions" type="button">All 50 questions</button>
+          <button class="btn" data-scope="targeted_22_questions" type="button">22 targeted questions</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Configuration</th>
+              <th class="num">Recall@1</th>
+              <th class="num">Recall@5</th>
+              <th class="num">Sec R@1</th>
+              <th class="num">MRR@5</th>
+              <th class="num">NDCG@5</th>
+              <th class="num">Distractor@1</th>
+              <th class="num">Distractor@5</th>
+            </tr>
+          </thead>
+          <tbody id="pollution-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" id="live-ragas">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">3. Live Ragas Generation &amp; Faithfulness Evaluation (HF Inference Router)</h2>
+          <p class="section-desc" id="ragas-subtitle">
+            100% live model calls comparing Naive Baseline vs. Section-Aware Hybrid + Cross-Encoder.
+          </p>
+        </div>
+      </div>
+      <div class="two-col">
+        <div id="ragas-bars"></div>
+        <div id="ragas-ledger"></div>
+      </div>
+    </section>
+
+    <section class="section" id="trace-inspector">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">4. Per-Query Live Evaluation Trace Inspector</h2>
+          <p class="section-desc">
+            Inspect every question's retrieved chunks, generated answers, atomic faithfulness claim verdicts, and chunk relevance judgments side by side.
+          </p>
+        </div>
+      </div>
+      <div class="inspector-controls">
+        <input id="trace-search" class="search-input" type="search" placeholder="Filter by question ID, doc ID, error code, or keyword...">
+        <div class="pill-group" id="category-filters">
+          <button class="btn active" data-cat="all" type="button">All (50)</button>
+          <button class="btn" data-cat="exact_identifier" type="button">Exact ID</button>
+          <button class="btn" data-cat="conceptual_paraphrase" type="button">Conceptual</button>
+          <button class="btn" data-cat="runbook_procedure" type="button">Runbook</button>
+          <button class="btn" data-cat="multi_detail_synthesis" type="button">Multi-detail</button>
+          <button class="btn" data-cat="delta" type="button">Score Delta Only</button>
+        </div>
+      </div>
+      <div class="inspector-grid">
+        <div id="query-list" class="query-list"></div>
+        <div id="trace-detail" class="trace-detail">Select a query from the list.</div>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">5. System Architecture</h2>
+          <p class="section-desc">
+            Excalidraw diagram showing ingest across 3 chunkers, hybrid RRF + cross-encoder retrieval, live Ragas evaluation, and the red dashed stale-corpus pollution path.
+          </p>
+        </div>
+        <a class="btn" href="architecture.svg" target="_blank" rel="noopener">Open raw SVG</a>
+      </div>
+      <div class="arch-frame">
+        <img src="architecture.svg" alt="RAG With Real Evals architecture diagram">
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
