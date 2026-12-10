@@ -10,7 +10,7 @@ _SYSTEM_PROMPT = (
     "Meridian internal engineering documentation excerpts. "
     "Rules:\n"
     "1. Use ONLY facts explicitly present in the provided context excerpts. Do not invent flags, ports, numbers, or commands.\n"
-    "2. Cite supporting excerpts inline as [chunk_id] (for example, [RFC-001::section-aware-semantic::01]).\n"
+    "2. Cite supporting excerpts inline using the exact excerpt id in brackets (for example, [<chunk_id>]).\n"
     "3. If the context does not contain enough information to answer, state explicitly what is missing.\n"
     "4. Prefer active documentation over deprecated/legacy documentation when both appear.\n"
     "5. Keep the answer concise, precise, and technical (3-5 sentences maximum)."

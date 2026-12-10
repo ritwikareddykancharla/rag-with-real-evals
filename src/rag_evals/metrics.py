@@ -241,7 +241,13 @@ class RagasEvaluator:
             faithfulness = round(supported_claims / total_claims, 4)
         else:
             # Explicit refusal with zero factual claims is neither hallucinated nor informative
-            faithfulness = 1.0 if "not" in answer.lower() or "missing" in answer.lower() else 0.0
+            is_refusal = bool(
+                re.search(
+                    r"\b(cannot|can't|do not|don't|does not|doesn't|insufficient|missing|no information|not provided|not mentioned|unable)\b",
+                    answer.lower(),
+                )
+            )
+            faithfulness = 1.0 if is_refusal else 0.0
 
         raw_chunk_verdicts = d2.get("chunk_verdicts") or []
         by_rank: dict[int, dict[str, Any]] = {}

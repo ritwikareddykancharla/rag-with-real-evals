@@ -109,3 +109,19 @@ def test_ragas_evaluator_computes_faithfulness_relevancy_and_precision() -> None
     assert res.context_precision == 1.0
     assert res.answer_relevancy > 0.5
     assert res.claim_verdicts[0].evidence_chunk_id == "RFC-001::01"
+
+
+def test_ragas_zero_claim_refusal_avoids_substring_false_positive() -> None:
+    stage1 = json.dumps({"claims": [], "reverse_questions": [], "answer_relevancy_score": 0.0})
+    stage2 = json.dumps({"claim_verdicts": [], "chunk_verdicts": [{"rank": 1, "relevant": False, "reason": ""}]})
+    hits = [_hit("RFC-001::01", "RFC-001", "Configuration", rank=1)]
+
+    # Contains "note" (substring "not") but is NOT a refusal -> faithfulness 0.0
+    ev1 = RagasEvaluator(llm=FakeLLMClient(responses=[stage1, stage2]), embedder=OfflineTestEmbedder())
+    r1 = ev1.evaluate("What port?", "Note: check another doc.", hits)
+    assert r1.faithfulness == 0.0
+
+    # Explicit refusal -> faithfulness 1.0
+    ev2 = RagasEvaluator(llm=FakeLLMClient(responses=[stage1, stage2]), embedder=OfflineTestEmbedder())
+    r2 = ev2.evaluate("What port?", "The provided excerpts do not contain this port.", hits)
+    assert r2.faithfulness == 1.0
