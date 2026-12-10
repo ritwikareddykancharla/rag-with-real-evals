@@ -1,385 +1,581 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RAG With Real Evals — Hybrid Search, Cross-Encoder &amp; Eval Inspector</title>
-  <meta name="description" content="Interactive benchmark &amp; pipeline replay comparing naive vector RAG against section-aware hybrid RRF, ONNX cross-encoder reranking, deprecation guard, and live Ragas-style evaluation.">
-  <meta property="og:title" content="RAG With Real Evals — Pipeline Replay &amp; Benchmark Inspector">
-  <meta property="og:description" content="Stale docs at rank #1: 3/22 -> 0/22. Section Recall@1: 16.0% -> 82.0%. Prompt tokens: -34.9%. Watch real recorded ONNX &amp; Ragas-style traces flow step-by-step.">
-  <meta property="og:type" content="website">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d4ed8'/%3E%3Cpath d='M7 11h10M7 16h18M7 21h13' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='21' r='3' fill='%234ade80'/%3E%3C/svg%3E">
-  <script>
-    (function () {
-      try {
-        var saved = localStorage.getItem("rag-evals-theme");
-        var dark = saved ? saved === "dark" : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-      } catch (_e) {
-        document.documentElement.setAttribute("data-theme", "light");
-      }
-    })();
-  </script>
-  <link rel="stylesheet" href="./styles.css">
+  <meta name="description" content="Controlled retrieval ablation and live Ragas-style evaluation comparing naive fixed-window vector RAG against section-aware hybrid RRF, ONNX cross-encoder reranking, and a 0.35x deprecation guard." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230F766E' stroke='%230F172A' stroke-width='2'/%3E%3Cpath d='M7 11h10M7 16h18M7 21h12' stroke='%23FAF7F2' stroke-width='2.6' stroke-linecap='square'/%3E%3Ccircle cx='24' cy='21' r='3' fill='%23D97706'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Bar -->
-    <header class="topbar">
-      <div class="topbar-brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <div>
-          <div class="brand-name">RAG With Real Evals</div>
-          <div class="brand-tag">Controlled Retrieval Ablation &amp; Live Eval Inspector</div>
-        </div>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#">
+        <span class="brand-badge">RAG-EVALS</span>
+        <span>RAG With Real Evals</span>
+      </a>
+      <div class="nav-links">
+        <a class="btn btn-teal" href="#architecture">Watch Animated Flow</a>
+        <a class="btn btn-secondary" href="https://github.com/ritwikareddykancharla/rag-with-real-evals" target="_blank" rel="noopener">GitHub Repo</a>
+        <button class="btn btn-secondary" id="theme-toggle" type="button">Dark Mode</button>
       </div>
-      <nav class="topbar-actions" aria-label="Primary links">
-        <a class="btn btn-ghost" href="#watch-it-flow">Watch It Flow</a>
-        <a class="btn btn-ghost" href="#workspace" data-jump-tab="benchmarks">Benchmarks</a>
-        <a class="btn btn-ghost" href="#workspace" data-jump-tab="traces">Traces (50)</a>
-        <a class="btn btn-ghost" href="#workspace" data-jump-tab="architecture">Architecture</a>
-        <a class="btn btn-ghost" href="https://github.com/ritwikareddykancharla/rag-with-real-evals" target="_blank" rel="noopener">GitHub &#8599;</a>
-        <button id="theme-toggle" class="btn" type="button" aria-label="Toggle color theme">Theme</button>
-      </nav>
-    </header>
+    </div>
+  </header>
 
+  <nav class="sticky-toc" aria-label="Blueprint sections">
+    <div class="container sticky-toc-inner">
+      <span class="toc-label">Blueprint</span>
+      <a class="toc-chip" href="#problem">§01 Problem</a>
+      <a class="toc-chip" href="#architecture">§02 Animated Flow &amp; Architecture</a>
+      <a class="toc-chip" href="#workbench">§03 Trace Workbench</a>
+      <a class="toc-chip" href="#benchmark">§04 Live 50-Query Eval</a>
+      <a class="toc-chip" href="#tradeoffs">§05 Engineering Trade-Offs</a>
+    </div>
+  </nav>
+
+  <main class="container">
     <div id="error-box" class="error-banner" role="alert" hidden></div>
 
-    <!-- 20-Second Executive Hero -->
+    <!-- HERO -->
     <section class="hero" aria-labelledby="hero-heading">
-      <div class="hero-copy">
-        <div class="eyebrow">38-Doc Synthetic Engineering Corpus · 10 Planted Stale RFCs · 50 Labeled Questions</div>
-        <h1 id="hero-heading" class="hero-title">
-          Fixed-window vector RAG retrieves stale docs and slices headers in half.
-          <span class="hero-accent">Section chunks + ONNX reranking + a 0.35&times; guard cut rank-1 stale hits to 0/22.</span>
-        </h1>
-        <p class="hero-lead">
-          On 22 queries targeted by near-duplicate deprecated specs, naive <code>fixed-256 + vector</code> ranks a stale doc first <strong>3/22</strong> times (<strong>13.6%</strong>) with <strong>13.6%</strong> Section R@1 (<strong>16.0%</strong> across all 50 queries).
-          Switching to <code>section-aware-semantic</code> chunks, top-12 hybrid RRF, <code>MiniLM</code> cross-encoder reranking, and a <code>0.35&times;</code> deprecation guard brings rank-1 stale hits to <strong>0/22</strong> (top-5 stale <strong>20.9% &rarr; 10.0%</strong>), lifts Section R@1 to <strong>90.9%</strong> targeted (<strong>82.0%</strong> overall), and cuts generator prompt tokens by <strong>34.9%</strong> — for <strong>+445 ms</strong> CPU rerank latency.
+      <div class="hero-top-row">
+        <span class="eyebrow">RAG Evaluation Blueprint · BM25 + BGE-Small ONNX + MiniLM Rerank</span>
+        <span class="runtime-pill" id="runtime-pill"><span class="pulse-dot"></span> Static CloudFront · 38 Docs (10 Stale) · 50 Live-Evaluated Queries</span>
+      </div>
+      <h1 id="hero-heading" style="max-width:29ch;">Section-Aware Hybrid RAG with Cross-Encoder Reranking &amp; Real Evals</h1>
+      <p class="hero-sub">
+        Fixed-window vector RAG slices RFC headers in half and ranks deprecated specs at #1—then looks healthy on toy clean metrics until real corpus pollution hits production.
+      </p>
+
+      <div class="deadpan-brief card">
+        <p class="deadpan-brief-lead">
+          Built a controlled retrieval ablation and live Ragas-style evaluation harness (Okapi BM25, <code>BAAI/bge-small-en-v1.5</code> ONNX, <code>Xenova/ms-marco-MiniLM-L-6-v2</code> cross-encoder, SQLite + NumPy, HF Router) across 38 engineering docs (28 active + 10 planted stale RFCs) and 50 labeled questions:
         </p>
-        <div class="hero-note">
-          <strong>Honest caveat:</strong> Generated faithfulness was high in both arms (<code>194/196</code> vs <code>189/190</code> claims) because <code>generator.py</code> passes <code>status</code> headers to both arms; the measured wins are retrieval precision, stale demotion, and token cost.
+        <ul class="deadpan-brief-list">
+          <li><strong>3 chunkers &times; 4 pipelines (12-row clean ablation):</strong> Benchmarks <code>fixed-256</code>, <code>recursive-512</code>, and <code>section-aware-semantic</code> (preserving <code>[doc_id | version | status | section]</code> breadcrumbs) across BM25, dense vector, hybrid RRF (<code>k=60</code>), and MiniLM reranking.</li>
+          <li><strong>Stale corpus pollution stress test (+10 deprecated docs):</strong> Injects near-duplicate legacy RFCs/runbooks (e.g., port <code>8441</code> vs <code>9443</code>, <code>--wal-sync-interval-ms=1000</code> vs <code>250</code>) and applies a <code>0.35&times;</code> score attenuation guard to deprecated chunks post-rerank.</li>
+          <li><strong>Live 50-query Ragas-style generation &amp; claim audit:</strong> Runs <code>Llama-3.1-8B-Instruct</code> generation and offline <code>Qwen2.5-72B-Instruct</code> atomic claim verification, context precision, and answer relevancy with full per-query JSON traces.</li>
+          <li><strong>Honest methodology &amp; denominator discipline:</strong> Pairs every percentage with raw counts (<code>n=50</code>, <code>n=22</code> targeted), separates macro vs. micro faithfulness, and explicitly discloses that both arms received <code>status</code> headers in <code>generator.py</code>.</li>
+        </ul>
+        <p class="deadpan-brief-results-title">
+          Measured across the 38-doc polluted corpus (<code>fixed-256 + vector</code> baseline vs. <code>section-aware + hybrid_rerank + 0.35&times; guard</code>):
+        </p>
+        <ul class="deadpan-brief-results">
+          <li>Stale docs at rank #1 (targeted): <strong>3/22 &rarr; 0/22 (13.6% &rarr; 0.0%)</strong>; targeted top-5 stale share: <strong>20.9%</strong> (naive) / <strong>18.2%</strong> (unguarded rerank) <strong>&rarr; 10.0%</strong> (guarded)</li>
+          <li>Section Recall@1: <strong>16.0% &rarr; 82.0% (+66.0 pp, 8/50 &rarr; 41/50)</strong> overall (<strong>13.6% &rarr; 90.9%</strong> targeted); Polluted Doc Recall@1: <strong>92.0% &rarr; 100.0% (46/50 &rarr; 50/50)</strong></li>
+          <li>Generator prompt tokens: <strong>81,876 &rarr; 53,298 (&minus;34.9%)</strong> via 112.7-tok section chunks; Context Precision@5: <strong>93.4% &rarr; 97.2% (+3.8 pp)</strong> for <strong>+445 ms</strong> CPU rerank p50</li>
+        </ul>
+      </div>
+
+      <div class="hero-actions">
+        <a class="btn btn-teal" href="#architecture">Replay Animated ONNX Flow</a>
+        <a class="btn btn-slate" href="#benchmark">Inspect 50-Query Benchmark</a>
+        <a class="btn btn-secondary" href="#workbench">Open Trace Workbench (50)</a>
+      </div>
+
+      <div class="kpi-strip" id="kpi-strip">
+        <div class="card kpi-card" style="border-top-color:var(--teal);">
+          <div class="kpi-val" id="kpi-stale">0 / 22</div>
+          <div class="kpi-label">Stale Docs at Rank #1</div>
+          <div class="kpi-sub" id="kpi-stale-sub">Down from 3/22 (13.6%) targeted · top-5 stale 20.9% &rarr; 10.0%</div>
+        </div>
+        <div class="card kpi-card" style="border-top-color:var(--pass);">
+          <div class="kpi-val" id="kpi-sec">82.0%</div>
+          <div class="kpi-label">Section Recall@1 (+66.0 pp)</div>
+          <div class="kpi-sub" id="kpi-sec-sub">8/50 &rarr; 41/50 overall · 90.9% targeted · CP 93.4% &rarr; 97.2%</div>
+        </div>
+        <div class="card kpi-card" style="border-top-color:var(--amber);">
+          <div class="kpi-val" id="kpi-tok">&minus;34.9%</div>
+          <div class="kpi-label">Generator Prompt Tokens</div>
+          <div class="kpi-sub" id="kpi-tok-sub">81,876 &rarr; 53,298 tok · Polluted R@1 92.0% &rarr; 100.0% (50/50)</div>
+        </div>
+        <div class="card kpi-card" style="border-top-color:var(--violet);">
+          <div class="kpi-val" id="kpi-faith">99.7%</div>
+          <div class="kpi-label">Faithfulness (Macro · 189/190)</div>
+          <div class="kpi-sub" id="kpi-faith-sub">vs 98.3% baseline (194/196 micro) · +445 ms CPU rerank p50</div>
         </div>
       </div>
 
-      <div id="kpi-grid" class="kpi-grid" aria-label="Headline benchmark metrics">
-        <div class="kpi-card skeleton"><div class="kpi-label">Loading metrics...</div></div>
+      <div class="pipeline-bar" aria-label="Retrieval and evaluation pipeline">
+        <div class="pipe-step"><span class="pipe-num">01</span>Query</div>
+        <span class="pipe-arrow">&rarr;</span>
+        <div class="pipe-step"><span class="pipe-num">02</span>BM25 + BGE ONNX</div>
+        <span class="pipe-arrow">&rarr;</span>
+        <div class="pipe-step"><span class="pipe-num">03</span>RRF Fusion (k=60)</div>
+        <span class="pipe-arrow">&rarr;</span>
+        <div class="pipe-step"><span class="pipe-num">04</span>MiniLM Rerank</div>
+        <span class="pipe-arrow">&rarr;</span>
+        <div class="pipe-step"><span class="pipe-num">05</span>Deprecation Guard &amp; Ragas</div>
+      </div>
+
+      <div class="story-grid">
+        <div class="card" style="border-top:5px solid var(--fail);">
+          <span class="tag tag-fail" style="margin-bottom:0.45rem;">Without Hybrid Rerank &amp; Guard</span>
+          <h3 style="font-size:1.04rem;font-weight:800;margin-bottom:0.4rem;">Fixed-256 vector search ranks a deprecated RFC #1 and splits headers</h3>
+          <p class="serif" style="font-size:0.98rem;color:var(--ink-muted);line-height:1.58;">
+            On query <span class="mono" style="font-size:0.78rem;">q002</span> asking for <span class="mono" style="font-size:0.78rem;">ledger-core</span>'s <span class="mono" style="font-size:0.78rem;">--wal-sync-interval-ms</span> and gRPC port, <span class="mono" style="font-size:0.78rem;">fixed-256 + vector</span> puts archived <span class="mono" style="font-size:0.78rem;">RFC-001-LEGACY</span> (port <span class="mono" style="font-size:0.78rem;">8441</span>, <span class="mono" style="font-size:0.78rem;">1000 ms</span>) at rank #1 (<span class="mono" style="font-size:0.78rem;">cos 0.740</span>), cuts section headers off chunks 2&ndash;4, drops Context Precision to <span class="mono" style="font-size:0.78rem;">50.0%</span>, and ships <span class="mono" style="font-size:0.78rem;">1,543</span> prompt tokens to the LLM.
+          </p>
+        </div>
+        <div class="card" style="border-top:5px solid var(--pass);">
+          <span class="tag tag-pass" style="margin-bottom:0.45rem;">With Section-Aware Hybrid + MiniLM + 0.35&times; Guard</span>
+          <h3 style="font-size:1.04rem;font-weight:800;margin-bottom:0.4rem;">Structured chunks, cross-encoder scoring, and 0.35&times; guard isolate the active spec</h3>
+          <p class="serif" style="font-size:0.98rem;color:var(--ink-muted);line-height:1.58;">
+            <span class="mono" style="font-size:0.78rem;">section-aware-semantic</span> keeps <span class="mono" style="font-size:0.78rem;">[RFC-001 | v3.2 | active | Configuration and Limits]</span> intact in 112.7-token chunks. RRF fuses BM25 + BGE-small top-12 pools, MiniLM scores active (<span class="mono" style="font-size:0.78rem;">0.9972</span>) vs. stale (<span class="mono" style="font-size:0.78rem;">0.9971</span>) nearly dead even, and the <span class="mono" style="font-size:0.78rem;">0.35&times;</span> guard demotes <span class="mono" style="font-size:0.78rem;">RFC-001-LEGACY</span> to <span class="mono" style="font-size:0.78rem;">0.349</span> &mdash; delivering <span class="mono" style="font-size:0.78rem;">100.0%</span> Context Precision, <span class="mono" style="font-size:0.78rem;">2/2</span> verified claims (<span class="mono" style="font-size:0.78rem;">250 ms</span>, port <span class="mono" style="font-size:0.78rem;">9443</span>), and <span class="mono" style="font-size:0.78rem;">1,038</span> prompt tokens (&minus;34.9% across all 50 queries).
+          </p>
+        </div>
       </div>
     </section>
 
-    <!-- Bespoke Interactive Animated SVG Flow Diagram -->
-    <section class="panel flow-panel" id="watch-it-flow" aria-labelledby="flow-title">
-      <div class="panel-head">
-        <div>
-          <div class="flow-kicker">
-            <span class="live-dot" aria-hidden="true"></span>
-            <span id="flow-provenance">Replay of recorded trace q002 · run 2026-12-09</span>
+    <!-- §01 PROBLEM -->
+    <section class="section" id="problem">
+      <div class="section-kicker">§01 · Why Naive Vector RAG Fails on Real Engineering Docs</div>
+      <h2>Three retrieval failure modes exposed by controlled ablations</h2>
+      <p class="section-intro">
+        Standard document-level Recall@5 saturates near 100% on small clean corpora, hiding silent precision failures that surface immediately once legacy specs, exact CLI flags, and multi-section RFCs enter the index.
+      </p>
+      <div class="grid-3">
+        <div class="problem-card" style="border-top-color:var(--fail);">
+          <div>
+            <span class="tag tag-fail">Gap 01 · Corpus Pollution</span>
+            <h3>Deprecated RFCs Tie Active Specs</h3>
+            <p>Legacy docs reuse the exact same service names, flags, and prose as current specs. Even a MiniLM cross-encoder scores active vs. deprecated within 0.0001 on <code>q002</code> (<code>0.9972</code> vs <code>0.9971</code>) unless explicit status attenuation demotes stale chunks.</p>
           </div>
-          <h2 id="flow-title" class="panel-title">Watch It Flow: Naive Vector RAG vs. Guarded Hybrid Rerank</h2>
+          <div class="problem-stat" style="background:var(--pass-soft);color:var(--pass);">Result: Rank #1 stale 3/22 &rarr; 0/22 · Top-5 stale 20.9% &rarr; 10.0%</div>
         </div>
-        <div class="flow-mode-wrap">
-          <div class="segmented" id="flow-mode-toggle" role="tablist" aria-label="Flow replay scenario">
-            <button class="seg-btn active" data-mode="stale_attack" role="tab" aria-selected="true" type="button">
-              Stale Distractor Attack (q002)
-            </button>
-            <button class="seg-btn" data-mode="clean_query" role="tab" aria-selected="false" type="button">
-              Clean Query (q013)
-            </button>
+        <div class="problem-card" style="border-top-color:var(--teal);">
+          <div>
+            <span class="tag tag-teal">Gap 02 · Structural Amnesia</span>
+            <h3>Fixed Windows Slice Headers in Half</h3>
+            <p>Naive <code>fixed-256</code> windows cut markdown documents across arbitrary token boundaries, stripping document IDs, version tags, and section titles from chunks 2&ndash;4 while padding LLM prompts with 214-token off-topic text.</p>
           </div>
-          <button id="flow-inspect-btn" class="btn btn-subtle" type="button">Inspect full trace &rarr;</button>
+          <div class="problem-stat">Result: Section R@1 16.0% &rarr; 82.0% · Prompt tokens &minus;34.9%</div>
+        </div>
+        <div class="problem-card" style="border-top-color:var(--amber);">
+          <div>
+            <span class="tag tag-amber">Gap 03 · Fusion vs. Rerank</span>
+            <h3>RRF Alone Trails Without Reranking</h3>
+            <p>Our ablation showed hybrid RRF without reranking (<code>64.0%</code> clean Section R@1; <code>25.5%</code> targeted top-5 stale) underperforms BM25 alone on exact identifiers. Joint <code>(query, chunk)</code> cross-encoder attention is what isolates the exact target section.</p>
+          </div>
+          <div class="problem-stat">Result: Polluted R@1 92.0% &rarr; 100.0% · Clean Sec R@5 100.0%</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- §02 2-TAB VIEWER: ANIMATED FLOW + EXCALIDRAW ARCHITECTURE -->
+    <section class="section" id="architecture">
+      <div class="section-kicker">§02 · Animated Retrieval Replay &amp; Excalidraw Architecture</div>
+      <h2>Two-lane ONNX pipeline replay and zoomable system blueprint</h2>
+      <p class="section-intro">
+        Step through real recorded 12-candidate ONNX pools and Ragas verdicts on warm paper, or switch to the full Excalidraw ingest-to-eval architecture diagram.
+      </p>
+
+      <div class="arch-toolbar">
+        <div class="tab-group" role="tablist" aria-label="Architecture viewer tabs">
+          <button class="tab-btn active" id="tab-btn-flow" data-arch-tab="flow" role="tab" aria-selected="true" type="button">1. Interactive Animated RAG Flow</button>
+          <button class="tab-btn" id="tab-btn-excal" data-arch-tab="excal" role="tab" aria-selected="false" type="button">2. Excalidraw System Architecture</button>
+        </div>
+
+        <!-- Toolbar right controls: Flow mode toggle -->
+        <div id="flow-toolbar-right" style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+          <button class="tab-btn active" data-flow-mode="stale_attack" type="button">Stale Distractor Attack (q002)</button>
+          <button class="tab-btn" data-flow-mode="clean_query" type="button">Clean Query (q013)</button>
+          <button class="btn btn-secondary btn-sm" id="flow-inspect-btn" type="button">Inspect Full Trace &rarr;</button>
+        </div>
+
+        <!-- Toolbar right controls: Excalidraw zoom + download -->
+        <div id="excal-toolbar-right" style="display:none;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+          <button class="btn btn-secondary btn-sm" id="arch-zoom-out" type="button">Zoom Out</button>
+          <button class="btn btn-secondary btn-sm mono" id="arch-zoom-reset" type="button">100%</button>
+          <button class="btn btn-secondary btn-sm" id="arch-zoom-in" type="button">Zoom In</button>
+          <a class="btn btn-teal btn-sm" href="./architecture.excalidraw" download="rag-with-real-evals-architecture.excalidraw">Download .excalidraw</a>
+          <a class="btn btn-secondary btn-sm" href="./architecture.svg" target="_blank" rel="noopener">Raw SVG &#8599;</a>
         </div>
       </div>
 
-      <!-- Query Banner -->
-      <div class="flow-query-bar">
-        <span class="query-chip">QUERY</span>
-        <span id="flow-query-text" class="flow-query-text">Loading recorded query...</span>
-        <span id="flow-gold-chip" class="badge badge-active"></span>
-      </div>
+      <!-- TAB 1: INTERACTIVE ANIMATED SVG FLOW -->
+      <div id="arch-pane-flow">
+        <div class="flow-control-bar">
+          <div class="flow-query-row">
+            <span class="tag tag-teal">QUERY</span>
+            <span id="flow-query-text" class="flow-query-text">Loading recorded query from ./data/flow.json...</span>
+            <span id="flow-gold-chip" class="tag tag-pass">Gold target</span>
+          </div>
 
-      <!-- Controls + Beat Scrubber -->
-      <div class="flow-toolbar">
-        <div class="flow-playback">
-          <button id="flow-play-btn" class="btn btn-primary" type="button" aria-label="Play or pause animation">
-            <span id="flow-play-icon" aria-hidden="true">&#9654;</span>
-            <span id="flow-play-label">Play</span>
-          </button>
-          <button id="flow-prev-btn" class="btn" type="button" aria-label="Previous step">&larr; Prev</button>
-          <button id="flow-next-btn" class="btn" type="button" aria-label="Next step">Step &rarr;</button>
-          <button id="flow-reset-btn" class="btn btn-ghost" type="button">Reset</button>
+          <div class="flow-playback-row">
+            <div class="flow-playback">
+              <button id="flow-play-btn" class="btn btn-teal btn-sm" type="button" aria-label="Play or pause animation">
+                <span id="flow-play-icon" aria-hidden="true">&#9654;</span>
+                <span id="flow-play-label">Play</span>
+              </button>
+              <button id="flow-prev-btn" class="btn btn-secondary btn-sm" type="button">&larr; Prev</button>
+              <button id="flow-next-btn" class="btn btn-secondary btn-sm" type="button">Step &rarr;</button>
+              <button id="flow-reset-btn" class="btn btn-secondary btn-sm" type="button">Reset</button>
+            </div>
+            <div class="beat-scrubber" id="beat-scrubber" role="group" aria-label="Pipeline stages">
+              <button class="beat-pill active" data-beat="0" type="button">1. Query</button>
+              <button class="beat-pill" data-beat="1" type="button">2. BM25 + BGE</button>
+              <button class="beat-pill" data-beat="2" type="button">3. RRF Fusion</button>
+              <button class="beat-pill" data-beat="3" type="button">4. MiniLM Rerank</button>
+              <button class="beat-pill" data-beat="4" type="button">5. 0.35&times; Guard</button>
+              <button class="beat-pill" data-beat="5" type="button">6. Verified Answer</button>
+            </div>
+          </div>
+
+          <div id="flow-caption" class="flow-caption" aria-live="polite">
+            Loading deterministic ONNX retrieval pool...
+          </div>
         </div>
-        <div class="beat-scrubber" id="beat-scrubber" role="group" aria-label="Pipeline stages">
-          <button class="beat-pill active" data-beat="0" type="button">1. Query</button>
-          <button class="beat-pill" data-beat="1" type="button">2. BM25 + Vector</button>
-          <button class="beat-pill" data-beat="2" type="button">3. RRF Fusion</button>
-          <button class="beat-pill" data-beat="3" type="button">4. Cross-Encoder</button>
-          <button class="beat-pill" data-beat="4" type="button">5. Deprecation Guard</button>
-          <button class="beat-pill" data-beat="5" type="button">6. Answer &amp; Verifier</button>
+
+        <div class="arch-viewport">
+          <div class="flow-svg-wrap" id="flow-svg-wrap" tabindex="0" aria-label="Interactive two-lane RAG flow diagram. Press Space to play or pause, Left or Right arrows to step.">
+            <svg id="flow-svg" class="flow-svg" viewBox="0 0 1240 572" role="img" aria-labelledby="flow-svg-title">
+              <title id="flow-svg-title">Animated editorial blueprint comparing Naive Fixed-256 Vector RAG against Section-Aware Hybrid RRF, MiniLM Cross-Encoder Reranking, and 0.35x Deprecation Guard</title>
+              <defs>
+                <pattern id="stale-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <rect width="8" height="8" fill="#FEE2E2"></rect>
+                  <line x1="0" y1="0" x2="0" y2="8" stroke="#DC2626" stroke-opacity="0.28" stroke-width="2"></line>
+                </pattern>
+                <filter id="packet-glow" x="-80%" y="-80%" width="260%" height="260%">
+                  <feGaussianBlur stdDeviation="3.4" result="blur"></feGaussianBlur>
+                  <feMerge>
+                    <feMergeNode in="blur"></feMergeNode>
+                    <feMergeNode in="SourceGraphic"></feMergeNode>
+                  </feMerge>
+                </filter>
+                <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B"></path>
+                </marker>
+                <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F766E"></path>
+                </marker>
+                <marker id="arrow-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626"></path>
+                </marker>
+              </defs>
+            </svg>
+          </div>
         </div>
-      </div>
 
-      <!-- Plain-English Live Caption -->
-      <div id="flow-caption" class="flow-caption" aria-live="polite">
-        Loading recorded retrieval pool...
-      </div>
-
-      <!-- Interactive Inline SVG Pipeline -->
-      <div class="flow-svg-wrap" id="flow-svg-wrap" tabindex="0" aria-label="Interactive two-lane pipeline diagram. Press Space to play or pause, Left or Right arrows to step.">
-        <svg id="flow-svg" class="flow-svg" viewBox="0 0 1240 568" role="img" aria-labelledby="flow-svg-title">
-          <title id="flow-svg-title">Animated comparison of Naive Vector RAG versus Hybrid RRF, Cross-Encoder Reranking, and Deprecation Guard</title>
-          <defs>
-            <pattern id="stale-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <rect width="8" height="8" fill="var(--bad-soft)"></rect>
-              <line x1="0" y1="0" x2="0" y2="8" stroke="var(--bad)" stroke-opacity="0.28" stroke-width="2"></line>
-            </pattern>
-            <filter id="packet-glow" x="-60%" y="-60%" width="220%" height="220%">
-              <feGaussianBlur stdDeviation="3.2" result="blur"></feGaussianBlur>
-              <feMerge>
-                <feMergeNode in="blur"></feMergeNode>
-                <feMergeNode in="SourceGraphic"></feMergeNode>
-              </feMerge>
-            </filter>
-            <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--flow-edge)"></path>
-            </marker>
-            <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"></path>
-            </marker>
-            <marker id="arrow-bad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--bad)"></path>
-            </marker>
-          </defs>
-          <!-- Rendered deterministically from (mode, beat) by app.js -->
-        </svg>
-      </div>
-
-      <!-- Real Latency Strip + Aggregate Context -->
-      <div class="flow-meta-foot">
-        <div class="latency-strip" id="flow-latency-strip">
-          <span class="lat-title">Real CPU / API p50s:</span>
+        <div class="latency-strip">
+          <strong style="color:var(--ink);">Real CPU / API p50s:</strong>
           <span class="lat-chip">BM25 <strong>0.4 ms</strong></span>
-          <span class="lat-chip">BGE Vector <strong>~18 ms</strong></span>
+          <span class="lat-chip">BGE-small Vector <strong>~18 ms</strong></span>
           <span class="lat-chip">RRF (k=60) <strong>&lt;1 ms</strong></span>
           <span class="lat-chip">MiniLM + Guard <strong>469 ms</strong></span>
           <span class="lat-chip">Llama-3.1-8B Gen <strong>735 ms</strong></span>
           <span class="lat-chip lat-offline">Qwen2.5-72B Judge <strong>offline · 17.7 s</strong></span>
-          <span class="lat-caveat">Animation timing is illustrative, not to scale.</span>
+          <span id="flow-provenance" style="color:var(--ink-muted);margin-left:auto;">Deterministic ONNX pool + live verdicts</span>
         </div>
-        <div class="aggregate-strip" id="flow-aggregate-strip">
-          Across all 22 distractor-targeted questions: stale at rank #1 <strong>3/22 &rarr; 0/22 (13.6% &rarr; 0.0%)</strong>; stale in top 5 <strong>20.9%</strong> (naive) / <strong>18.2%</strong> (unguarded rerank) <strong>&rarr; 10.0%</strong> (guarded).
+      </div>
+
+      <!-- TAB 2: ZOOMABLE EXCALIDRAW ARCHITECTURE SVG -->
+      <div id="arch-pane-excal" style="display:none;">
+        <div class="arch-viewport excal-mode">
+          <img id="arch-img" class="arch-img" src="./architecture.svg" alt="RAG With Real Evals Excalidraw System Architecture" />
         </div>
       </div>
     </section>
 
-    <!-- Main Tabbed Workspace -->
-    <section class="workspace" id="workspace">
-      <div class="tabbar" role="tablist" aria-label="Inspector sections">
-        <button class="tab-btn active" id="tab-btn-benchmarks" data-tab="benchmarks" role="tab" aria-selected="true" aria-controls="tab-benchmarks" type="button">
-          1. Benchmarks &amp; Ablations
-        </button>
-        <button class="tab-btn" id="tab-btn-traces" data-tab="traces" role="tab" aria-selected="false" aria-controls="tab-traces" type="button">
-          2. Live Trace Inspector <span id="trace-count-pill" class="pill-mini">50</span>
-        </button>
-        <button class="tab-btn" id="tab-btn-architecture" data-tab="architecture" role="tab" aria-selected="false" aria-controls="tab-architecture" type="button">
-          3. Full System Architecture (SVG)
-        </button>
-      </div>
+    <!-- §03 INTERACTIVE 50-QUERY TRACE WORKBENCH -->
+    <section class="section" id="workbench">
+      <div class="section-kicker">§03 · Interactive 50-Query Trace Workbench</div>
+      <h2>Compare Naive vs. Guarded chunks, Ragas claim verdicts, and raw JSON</h2>
+      <p class="section-intro">
+        Select any of the 50 recorded live-evaluation queries from <span class="mono" style="font-size:0.86rem;">./data/traces.json</span> to inspect side-by-side top-5 retrieved chunks (with score scales labeled), generated answers, and atomic claim verdicts. Deep-linkable via <span class="mono" style="font-size:0.86rem;">#q=q002</span>.
+      </p>
 
-      <!-- TAB 1: BENCHMARKS & ABLATIONS -->
-      <div class="tab-pane active" id="tab-benchmarks" role="tabpanel" aria-labelledby="tab-btn-benchmarks">
-        <!-- Animated Chunker & Pipeline Comparison Bars -->
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h2 class="panel-title">Chunking &amp; Pipeline Comparison (All 3 Chunkers &times; 4 Pipelines)</h2>
-              <p class="panel-desc">
-                Compare <code>fixed-256</code>, <code>recursive-512</code>, and <code>section-aware-semantic</code> across retrieval precision, stale pollution, latency, and chunk size.
-              </p>
-            </div>
-            <div class="segmented" id="chart-metric-toggle" role="group" aria-label="Comparison chart metric">
-              <button class="seg-btn active" data-metric="section_recall_at_1" type="button">Section R@1</button>
-              <button class="seg-btn" data-metric="section_recall_at_5" type="button">Section R@5</button>
-              <button class="seg-btn" data-metric="latency_p50_ms" type="button">CPU p50 ms</button>
-              <button class="seg-btn" data-metric="avg_tokens_per_chunk" type="button">Avg Tokens</button>
-            </div>
+      <div class="card">
+        <div class="workbench-controls">
+          <div>
+            <label class="field-label" for="trace-select">Recorded Live Evaluation Query (50 Polluted-Corpus Traces)</label>
+            <select id="trace-select">
+              <option value="q002">Loading 50 recorded traces from ./data/traces.json...</option>
+            </select>
           </div>
-          <div id="chunker-bars" class="chunker-bars-grid"></div>
-          <p id="chart-caveat" class="inline-caveat"></p>
+          <button class="btn btn-secondary" id="trace-prev-btn" type="button">&larr; Prev Query</button>
+          <button class="btn btn-teal" id="trace-next-btn" type="button">Next Query &rarr;</button>
         </div>
 
-        <!-- Stale Corpus Pollution Table -->
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h2 class="panel-title">Stale / Deprecated Corpus Pollution Stress Test (+10 Contradictory Docs)</h2>
-              <p class="panel-desc">
-                Injects 10 near-duplicate deprecated RFCs/runbooks (e.g., port <code>8441</code> vs <code>9443</code>, <code>--wal-sync-interval-ms=1000</code> vs <code>250</code>). Default view: the 22 directly targeted queries.
-              </p>
-            </div>
-            <div class="segmented" id="pollution-toggle" role="group" aria-label="Pollution question scope">
-              <button class="seg-btn active" data-scope="targeted_22_questions" type="button">22 targeted questions</button>
-              <button class="seg-btn" data-scope="all_50_questions" type="button">All 50 questions</button>
+        <div class="wb-filter-bar">
+          <div class="tab-group" id="category-filters" role="group" aria-label="Filter traces by category">
+            <button class="tab-btn active" data-cat="delta" type="button">Delta / Polluted</button>
+            <button class="tab-btn" data-cat="all" type="button">All (50)</button>
+            <button class="tab-btn" data-cat="exact_identifier" type="button">Exact ID</button>
+            <button class="tab-btn" data-cat="conceptual_paraphrase" type="button">Conceptual</button>
+            <button class="tab-btn" data-cat="runbook_procedure" type="button">Runbook</button>
+            <button class="tab-btn" data-cat="multi_detail_synthesis" type="button">Multi-detail</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:0.5rem;flex:1 1 240px;max-width:320px;">
+            <input type="search" id="trace-search" placeholder="Filter by qID, doc ID, flag, or error code..." aria-label="Search traces" />
+          </div>
+        </div>
+
+        <div id="trace-header-row" style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.55rem;">
+          <div id="trace-tags" style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+            <span class="tag tag-teal">q002</span>
+            <span class="tag tag-slate">Loading...</span>
+          </div>
+          <span class="mono" id="trace-match-count" style="font-size:0.7rem;color:var(--ink-muted);">Loading 50 traces...</span>
+        </div>
+
+        <h3 id="trace-question" style="font-size:1.06rem;font-weight:800;margin-bottom:0.65rem;">Loading recorded trace...</h3>
+
+        <div class="rca-kv" id="trace-summary-kv">
+          <div class="kv-box">
+            <div class="kv-k">Gold Target Doc &amp; Section</div>
+            <div class="kv-v" id="kv-gold">—</div>
+          </div>
+          <div class="kv-box">
+            <div class="kv-k">Rank #1 Outcome (Naive &rarr; Guarded)</div>
+            <div class="kv-v" id="kv-rank1">—</div>
+          </div>
+          <div class="kv-box">
+            <div class="kv-k">Context Precision@5</div>
+            <div class="kv-v" id="kv-cp">—</div>
+          </div>
+          <div class="kv-box">
+            <div class="kv-k">Generator Prompt Tokens</div>
+            <div class="kv-v" id="kv-tokens">—</div>
+          </div>
+        </div>
+
+        <div class="kv-box" style="margin-bottom:0.95rem;border-left:4px solid var(--teal);">
+          <div class="kv-k">Reference Ground Truth</div>
+          <p id="trace-ref-answer" style="font-size:0.86rem;margin-top:0.2rem;line-height:1.52;">Loading reference answer...</p>
+        </div>
+
+        <div class="grid-2" id="trace-compare-grid">
+          <div class="trace-col-card is-baseline">
+            <div class="mono" style="font-size:0.76rem;color:var(--ink-muted);">Hydrating Naive Baseline trace...</div>
+          </div>
+          <div class="trace-col-card is-system">
+            <div class="mono" style="font-size:0.76rem;color:var(--ink-muted);">Hydrating Guarded System trace...</div>
+          </div>
+        </div>
+
+        <details id="trace-json-details">
+          <summary>Inspect Raw Recorded Trace JSON (<span id="trace-json-qid">q002</span>)</summary>
+          <pre class="code-panel" id="trace-raw-json" style="margin-top:0.5rem;max-height:300px;">Select a trace to inspect its full recorded JSON payload.</pre>
+        </details>
+      </div>
+    </section>
+
+    <!-- §04 LIVE 50-QUERY BENCHMARK -->
+    <section class="section" id="benchmark">
+      <div class="section-kicker">§04 · Live 50-Query Ablation &amp; Ragas Evaluation</div>
+      <h2>Chunker ablations, stale-corpus stress test, and token economics</h2>
+      <p class="section-intro">
+        Every bar and table cell below is rendered directly from <span class="mono" style="font-size:0.86rem;">./data/results.json</span> across the 12-row clean retrieval matrix, the +10-doc stale pollution stress test, and the 50-query live HF Router evaluation.
+      </p>
+
+      <!-- Top 2-col chunky bordered comparison bars -->
+      <div class="grid-2" style="margin-bottom:1.15rem;">
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.85rem;">Headline Polluted-Corpus Lift (n=50 / n=22 Targeted)</h3>
+          <div id="headline-bars"></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+            <h3 style="font-size:1.02rem;font-weight:800;">3 Chunkers &times; 4 Pipelines (Clean n=50)</h3>
+            <div class="tab-group" id="chart-metric-toggle" role="group" aria-label="Chunker comparison metric">
+              <button class="tab-btn active" data-metric="section_recall_at_1" type="button">Sec R@1</button>
+              <button class="tab-btn" data-metric="section_recall_at_5" type="button">Sec R@5</button>
+              <button class="tab-btn" data-metric="latency_p50_ms" type="button">p50 ms</button>
+              <button class="tab-btn" data-metric="avg_tokens_per_chunk" type="button">Avg Tok</button>
             </div>
           </div>
-          <div class="table-wrap">
-            <table>
+          <div id="chunker-bars"></div>
+          <div class="footnote" id="chart-caveat" style="margin-top:0.65rem;"></div>
+        </div>
+      </div>
+
+      <!-- Second 2-col: Ragas-style bars + Operational Ledger -->
+      <div class="grid-2" style="margin-bottom:1.4rem;">
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.35rem;">Live Ragas-Style (Reimplemented) Metrics (n=50)</h3>
+          <p id="ragas-subtitle" class="mono" style="font-size:0.68rem;color:var(--ink-muted);margin-bottom:0.85rem;">
+            Loading live HF Router evaluation metadata...
+          </p>
+          <div id="ragas-bars"></div>
+          <div class="footnote" style="margin-top:0.75rem;">
+            <strong>Honest Faithfulness Note:</strong> Both arms received <code>status</code> headers in <code>generator.py</code>; baseline had 2 unsupported claims (<code>q013</code>, <code>q032</code>) vs. 1 for system (<code>q047</code>). Neutral bars avoid visually exaggerating saturated 98&ndash;99% values.
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.35rem;">Operational Token, Latency &amp; Cost Ledger</h3>
+          <p class="mono" style="font-size:0.68rem;color:var(--ink-muted);margin-bottom:0.85rem;">
+            50-query polluted corpus live API run (Llama-3.1-8B gen + Qwen2.5-72B judge)
+          </p>
+          <div id="ragas-ledger"></div>
+        </div>
+      </div>
+
+      <!-- Stale Corpus Pollution Table -->
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:0.7rem;flex-wrap:wrap;margin-bottom:0.65rem;">
+        <div>
+          <h3 style="font-size:1.1rem;font-weight:800;">Stale / Deprecated Corpus Pollution Stress Test (+10 Contradictory Docs)</h3>
+          <p style="font-size:0.84rem;color:var(--ink-muted);">Injects 10 near-duplicate deprecated RFCs/runbooks (e.g., port <code>8441</code> vs <code>9443</code>, <code>1000 ms</code> vs <code>250 ms</code>).</p>
+        </div>
+        <div class="tab-group" id="pollution-toggle" role="group" aria-label="Pollution table scope">
+          <button class="tab-btn active" data-scope="targeted_22_questions" type="button">22 Targeted Queries</button>
+          <button class="tab-btn" data-scope="all_50_questions" type="button">All 50 Queries</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Configuration</th>
+              <th class="num">Recall@1</th>
+              <th class="num">Section R@1</th>
+              <th class="num">MRR@5</th>
+              <th class="num">Distractor@1 &darr;</th>
+              <th class="num">Distractor@5 &darr;</th>
+              <th class="num">CPU p50 ms</th>
+            </tr>
+          </thead>
+          <tbody id="pollution-tbody">
+            <tr><td colspan="7" class="mono" style="text-align:center;color:var(--ink-muted);">Loading ./data/results.json...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Collapsible Full 12-Row Clean Ablation Matrix -->
+      <details id="full-ablation-details">
+        <summary>Inspect Full 12-Row Clean Corpus Ablation Matrix (3 Chunkers &times; 4 Pipelines, n=50)</summary>
+        <div class="card" style="border-top:none;box-shadow:var(--shadow);">
+          <div class="filter-row" style="justify-content:space-between;">
+            <div class="tab-group" id="chunker-filters" role="group" aria-label="Filter matrix by chunker">
+              <button class="tab-btn active" data-chunker="all" type="button">All (12)</button>
+              <button class="tab-btn" data-chunker="fixed-256" type="button">fixed-256</button>
+              <button class="tab-btn" data-chunker="recursive-512" type="button">recursive-512</button>
+              <button class="tab-btn" data-chunker="section-aware-semantic" type="button">section-aware-semantic</button>
+            </div>
+            <label class="checkbox-label">
+              <input id="show-saturated-cols" type="checkbox" />
+              <span>Show saturated columns (R@3, R@5, MRR@5, NDCG@5)</span>
+            </label>
+          </div>
+          <div class="table-wrap" style="box-shadow:none;">
+            <table id="matrix-table">
               <thead>
                 <tr>
-                  <th>Configuration</th>
+                  <th>Chunker</th>
+                  <th>Pipeline</th>
+                  <th class="num">Chunks</th>
+                  <th class="num">Avg Tok</th>
                   <th class="num">Recall@1</th>
+                  <th class="num sat-col" hidden>Recall@3</th>
+                  <th class="num sat-col" hidden>Recall@5</th>
                   <th class="num">Sec R@1</th>
-                  <th class="num">MRR@5</th>
-                  <th class="num">Distractor@1 &darr;</th>
-                  <th class="num">Distractor@5 &darr;</th>
-                  <th class="num">p50 ms</th>
+                  <th class="num">Sec R@5</th>
+                  <th class="num sat-col" hidden>MRR@5</th>
+                  <th class="num sat-col" hidden>NDCG@5</th>
+                  <th class="num">p50 / p95 ms</th>
                 </tr>
               </thead>
-              <tbody id="pollution-tbody"></tbody>
+              <tbody id="matrix-tbody"></tbody>
             </table>
           </div>
         </div>
+      </details>
 
-        <!-- Live Ragas-Style Generation & Cost Ledger -->
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h2 class="panel-title">Live Ragas-Style (Reimplemented) Generation &amp; Token Ledger</h2>
-              <p class="panel-desc" id="ragas-subtitle">
-                Comparing Naive Baseline vs. Guarded Hybrid Rerank on the polluted corpus (n=50).
-              </p>
-            </div>
-          </div>
-          <div class="two-col">
-            <div>
-              <div id="ragas-bars"></div>
-              <p class="inline-caveat">
-                Both arms received <code>status</code> headers in <code>generator.py</code>; baseline had 2 unsupported claims (<code>q013</code>, <code>q032</code>) vs 1 for system (<code>q047</code>). Neutral colors avoid exaggerating saturated 98&ndash;99% bars.
-              </p>
-            </div>
-            <div id="ragas-ledger"></div>
-          </div>
-        </div>
-
-        <!-- Collapsible Full 12-Row Clean Ablation Matrix -->
-        <details class="panel disclosure" id="full-ablation-details">
-          <summary class="disclosure-summary">
-            <div>
-              <span class="panel-title">Full 12-Row Clean Corpus Ablation Matrix (n=50)</span>
-              <span class="disclosure-hint">Click to expand all 3 chunkers &times; 4 pipelines with p50/p95 latencies</span>
-            </div>
-            <span class="disclosure-caret" aria-hidden="true">&#9662;</span>
-          </summary>
-          <div class="disclosure-body">
-            <div class="matrix-controls">
-              <div class="pill-group" id="chunker-filters">
-                <button class="btn active" data-chunker="all" type="button">All (12)</button>
-                <button class="btn" data-chunker="fixed-256" type="button">fixed-256</button>
-                <button class="btn" data-chunker="recursive-512" type="button">recursive-512</button>
-                <button class="btn" data-chunker="section-aware-semantic" type="button">section-aware-semantic</button>
-              </div>
-              <label class="checkbox-label">
-                <input id="show-saturated-cols" type="checkbox">
-                <span>Show saturated columns (R@3, R@5, MRR@5, NDCG@5)</span>
-              </label>
-            </div>
-            <div class="table-wrap">
-              <table id="matrix-table">
-                <thead>
-                  <tr>
-                    <th>Chunker</th>
-                    <th>Pipeline</th>
-                    <th class="num">Chunks</th>
-                    <th class="num">Avg tok</th>
-                    <th class="num">Recall@1</th>
-                    <th class="num sat-col" hidden>Recall@3</th>
-                    <th class="num sat-col" hidden>Recall@5</th>
-                    <th class="num">Sec R@1</th>
-                    <th class="num">Sec R@5</th>
-                    <th class="num sat-col" hidden>MRR@5</th>
-                    <th class="num sat-col" hidden>NDCG@5</th>
-                    <th class="num">p50 / p95 ms</th>
-                  </tr>
-                </thead>
-                <tbody id="matrix-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-        </details>
+      <div class="footnote" id="provenance-bar">
+        Loading benchmark provenance and SHA-256 dataset manifest from ./data/results.json...
       </div>
+    </section>
 
-      <!-- TAB 2: TRACE INSPECTOR -->
-      <div class="tab-pane" id="tab-traces" role="tabpanel" aria-labelledby="tab-btn-traces" hidden>
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h2 class="panel-title">Per-Query Live Evaluation Trace Inspector</h2>
-              <p class="panel-desc">
-                Inspect retrieved top-5 chunks (breadcrumbs stripped for readability; score scales labeled), generated answers, and atomic claim verdicts side by side. Shareable via <code>#q=q002</code>.
-              </p>
-            </div>
-          </div>
-          <div class="inspector-controls">
-            <input id="trace-search" class="search-input" type="search" placeholder="Search question ID, doc ID, error code (e.g. q002, ERR_SHARD, 9443)...">
-            <div class="pill-group" id="category-filters">
-              <button class="btn active" data-cat="delta" type="button">Score Delta / Polluted</button>
-              <button class="btn" data-cat="all" type="button">All (50)</button>
-              <button class="btn" data-cat="exact_identifier" type="button">Exact ID</button>
-              <button class="btn" data-cat="conceptual_paraphrase" type="button">Conceptual</button>
-              <button class="btn" data-cat="runbook_procedure" type="button">Runbook</button>
-              <button class="btn" data-cat="multi_detail_synthesis" type="button">Multi-detail</button>
-            </div>
-          </div>
-          <div class="inspector-grid">
-            <div id="query-list" class="query-list" role="listbox" aria-label="Evaluation queries">
-              <div class="loading-box">Loading 50 recorded traces...</div>
-            </div>
-            <div id="trace-detail" class="trace-detail">
-              <div class="loading-box">Select a query from the list to inspect its side-by-side trace.</div>
-            </div>
-          </div>
+    <!-- §05 ENGINEERING TRADE-OFFS & METHODOLOGY CAVEATS -->
+    <section class="section" id="tradeoffs">
+      <div class="section-kicker">§05 · Engineering Trade-Offs &amp; Honest Methodology Caveats</div>
+      <h2>Core retrieval code, Fable 5.2 audit caveats, and what this does not show</h2>
+      <p class="section-intro">
+        Production RAG engineering is about understanding exactly where quality wins come from—and refusing to overclaim what an offline synthetic benchmark actually proves.
+      </p>
+
+      <div class="grid-2" style="margin-bottom:1.15rem;">
+        <div class="card">
+          <span class="tag tag-teal" style="margin-bottom:0.45rem;">Python · src/rag_evals/retrieval.py</span>
+          <h3 style="font-size:1rem;font-weight:800;margin-bottom:0.4rem;">Hybrid RRF (k=60) + MiniLM Rerank + 0.35&times; Guard</h3>
+          <p style="font-size:0.84rem;color:var(--ink-muted);margin-bottom:0.65rem;">Demotes deprecated chunks multiplicatively rather than hard-deleting them so historical audit context remains reachable when no active spec exists.</p>
+          <pre class="code-panel">fused = reciprocal_rank_fusion(bm25_top12, vec_top12, k=60)
+reranked = minilm_onnx.score_pairs(query, fused[:12])
+
+for hit in reranked:
+    if penalize_deprecated and hit.chunk.status == "deprecated":
+        hit.score *= 0.35  # 0.9971 -> 0.3490 on q002
+return sorted(reranked, key=lambda h: h.score, reverse=True)[:5]</pre>
+        </div>
+        <div class="card">
+          <span class="tag tag-amber" style="margin-bottom:0.45rem;">Python · src/rag_evals/chunking.py</span>
+          <h3 style="font-size:1rem;font-weight:800;margin-bottom:0.4rem;">Section-Aware Semantic Chunking + Breadcrumbs</h3>
+          <p style="font-size:0.84rem;color:var(--ink-muted);margin-bottom:0.65rem;">Splits on Markdown heading boundaries and prepends structured metadata headers so every chunk retains provenance while staying compact (112.7 avg tok).</p>
+          <pre class="code-panel">breadcrumb = (
+    f"[{doc.doc_id} | {doc.version} | {doc.status} | {section}]"
+)
+chunk_text = f"{breadcrumb}\n{section_body.strip()}"
+# Clean corpus: 168 chunks @ 120.0 avg tok (3.6x faster CPU rerank
+# than recursive-512; -34.9% generator prompt tokens vs fixed-256)</pre>
         </div>
       </div>
 
-      <!-- TAB 3: FULL SYSTEM ARCHITECTURE (EXCALIDRAW SVG) -->
-      <div class="tab-pane" id="tab-architecture" role="tabpanel" aria-labelledby="tab-btn-architecture" hidden>
-        <div class="panel">
-          <div class="panel-head">
-            <div>
-              <h2 class="panel-title">Full System Architecture (Excalidraw SVG)</h2>
-              <p class="panel-desc">
-                End-to-end ingest across 3 chunkers, SQLite + NumPy/BM25 indexes, hybrid RRF + ONNX cross-encoder reranking, stale-corpus red failure path, and offline Ragas-style evaluator.
-              </p>
-            </div>
-            <div class="arch-toolbar">
-              <button id="arch-zoom-out" class="btn" type="button" aria-label="Zoom out">&minus;</button>
-              <span id="arch-zoom-label" class="zoom-readout">Fit</span>
-              <button id="arch-zoom-in" class="btn" type="button" aria-label="Zoom in">+</button>
-              <button id="arch-zoom-fit" class="btn" type="button">Fit</button>
-              <button id="arch-zoom-100" class="btn" type="button">100%</button>
-              <a class="btn" href="./architecture.svg" target="_blank" rel="noopener">Raw SVG &#8599;</a>
-            </div>
+      <div class="grid-2">
+        <div class="problem-card" style="border-top-color:var(--amber);">
+          <div>
+            <span class="tag tag-amber">Caveat 01 · Shared Status Headers</span>
+            <h3>Why Stale Rank-#1 Caused 0 Wrong Answers Live</h3>
+            <p>In <code>generator.py</code>, both baseline and guarded arms received <code>status={hit.status}</code> headers and an instruction to prefer active docs. On the 3 targeted queries where baseline ranked a stale doc #1 (<code>q001</code>, <code>q002</code>, <code>q004</code>), the generator still recovered active values from lower ranks. Faithfulness differences (<code>194/196</code> vs <code>189/190</code> claims) occurred on non-polluted queries (<code>q013</code>, <code>q032</code> vs <code>q047</code>).</p>
           </div>
-          <div class="arch-viewport" id="arch-viewport">
-            <div class="arch-canvas" id="arch-canvas">
-              <img id="arch-img" src="./architecture.svg" alt="RAG With Real Evals full Excalidraw system architecture diagram">
-            </div>
+          <div class="problem-stat">Measured wins: retrieval precision, stale demotion &amp; &minus;34.9% prompt tokens</div>
+        </div>
+
+        <div class="problem-card" style="border-top-color:var(--teal);">
+          <div>
+            <span class="tag tag-teal">Caveat 02 · Attribution &amp; Midpoint Labeling</span>
+            <h3>Separating Cross-Encoder Gains from the 0.35&times; Guard</h3>
+            <p>Hybrid RRF alone (<code>64.0%</code> clean Section R@1; <code>25.5%</code> targeted top-5 stale) trails BM25 on exact IDs. MiniLM reranking lifts targeted Section R@1 to <code>90.9%</code> and drops targeted top-5 stale to <code>18.2%</code>; the <code>0.35&times;</code> guard provides the incremental <code>18.2% &rarr; 10.0%</code> targeted drop (<code>8.0% &rarr; 4.4%</code> overall) and breaks <code>0.9972 vs 0.9971</code> ties. Fixed-window Section R@1 (<code>16.0%</code>) is also partly a midpoint-labeling artifact.</p>
           </div>
+          <div class="problem-stat">Evidence: ui/data/results.json &amp; ui/data/flow.json (q002)</div>
+        </div>
+
+        <div class="problem-card" style="border-top-color:var(--violet);">
+          <div>
+            <span class="tag tag-violet">Caveat 03 · Latency &amp; Single-Run Variance</span>
+            <h3>CPU Rerank Cost (+445 ms) &amp; Shared-Router Jitter</h3>
+            <p>Compact section-aware chunks make Apple Silicon CPU ONNX reranking <code>3.6&times;</code> faster than <code>recursive-512</code> (<code>389.8 ms</code> vs <code>1,389.4 ms</code> clean; <code>469 ms</code> polluted), trading <code>+445 ms</code> CPU p50 for <code>&minus;34.9%</code> prompt tokens. Generator p95 (<code>6,169 &rarr; 1,168 ms</code>) on a shared external HF Router at <code>n=50</code> reflects tail jitter/retries rather than prompt length alone; all metrics are single-run without CIs.</p>
+          </div>
+          <div class="problem-stat">Cold clean ingest: 133.3 s (ONNX model load + 3-strategy embed)</div>
+        </div>
+
+        <div class="problem-card" style="border-top-color:var(--fail);">
+          <div>
+            <span class="tag tag-fail">Caveat 04 · What This Does Not Show</span>
+            <h3>Synthetic Scale &amp; Planned Next Ablations</h3>
+            <p>Evaluated on a 38-doc deterministic synthetic corpus (<code>n=50</code> queries, <code>n=22</code> targeted) using a reimplemented Ragas-style <code>Qwen2.5-72B</code> judge rather than human annotators. Unrun ablations left for a future live run: stripping <code>status</code> headers from the baseline prompt, automated stale-value (<code>8441</code>/<code>1000</code>) and citation-validity scoring, and multi-thousand-doc HNSW scaling.</p>
+          </div>
+          <div class="problem-stat">Audit log: doc/fable52_review.md · System design: doc/system_design.md</div>
         </div>
       </div>
     </section>
 
-    <!-- Compact Provenance Footer -->
     <footer class="site-footer">
-      <div id="provenance-bar" class="provenance-line">Loading benchmark provenance...</div>
-      <div class="footer-links">
-        <span>Static CloudFront-ready UI (relative <code>./data/*</code> &amp; <code>./architecture.svg</code>)</span>
+      <span>Static CloudFront-ready Blueprint UI · Strictly relative <code>./data/*</code> &amp; <code>./architecture.svg</code></span>
+      <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+        <a href="https://github.com/ritwikareddykancharla/rag-with-real-evals" target="_blank" rel="noopener">GitHub Repo</a>
         <span>&middot;</span>
         <a href="https://github.com/ritwikareddykancharla/rag-with-real-evals/blob/main/doc/system_design.md" target="_blank" rel="noopener">System Design</a>
         <span>&middot;</span>
-        <a href="https://github.com/ritwikareddykancharla/rag-with-real-evals/blob/main/doc/fable52_review.md" target="_blank" rel="noopener">Review Log</a>
+        <a href="https://github.com/ritwikareddykancharla/rag-with-real-evals/blob/main/doc/fable52_review.md" target="_blank" rel="noopener">Fable 5.2 Audit Log</a>
       </div>
     </footer>
-  </div>
+  </main>
 
   <script src="./app.js"></script>
 </body>
